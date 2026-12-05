@@ -1,0 +1,5 @@
+# This submission has to run on a clean Linux machine. core.autocrlf would
+# rewrite run.sh with CRLF endings on checkout, which breaks /bin/sh there
+# ("bad interpreter: /bin/sh^M"), so keep LF in the working tree as well as
+# in the repository.
+* text=auto eol=lf
