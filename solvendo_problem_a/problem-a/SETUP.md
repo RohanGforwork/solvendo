@@ -40,20 +40,20 @@ itself, so it can be invoked from any working directory.
 
 ## Performance
 
-Measured on the provided 50,000 × 50,000 files, single-threaded:
+Measured on the provided 50,000 × 50,000 files, pinned to a single core of
+a 16-core machine (`taskset -c 0 ./run.sh ...` is the Linux equivalent):
 
-| stage | time |
+| | |
 |---|---|
-| read + clean both registers | 1.4 s |
-| blocking, scoring and matching | 7.9 s |
-| **total** | **9.4 s** |
+| wall clock | **11.5 s** (budget 90 s) |
+| CPU time | 10.8 s — CPU/wall 0.94, i.e. one core's worth |
+| peak memory | 198 MB |
+| output | 30,002 pairs |
 
-The budget is 90 s on one core. Peak memory is about 350 MB. There is no
-parallelism, no BLAS and no thread pool, so pinning to a single core
-(`taskset -c 0 ./run.sh ...`) changes nothing.
+No parallelism, no BLAS, no subprocesses, so pinning changes nothing.
 
 Nothing is trained at run time and no model file is loaded — the decision rule
-is four thresholds, fixed in the source.
+is three integer thresholds, fixed in the source.
 
 ## Output
 
@@ -74,7 +74,7 @@ and vice versa.
 ```
 problem-a/
 ├── run.sh              entry point
-├── reconcile.py        the decision rule (tiers T0–T3)
+├── reconcile.py        the decision rule (tiers T0–T4)
 ├── pipeline.py         normalisation, vocabulary repair, blocking, evidence
 ├── claims.json         the score I expect, and how I measured it
 ├── matches.csv         my answer for the register_a/register_b pair supplied

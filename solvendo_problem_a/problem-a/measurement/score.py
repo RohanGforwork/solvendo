@@ -64,29 +64,26 @@ print(f"  -> F1 between {2*((c-d)/den)*rl/(((c-d)/den)+rl):.4f} and "
 # grouped 5-fold check of the tier thresholds
 # ----------------------------------------------------------------------
 print("\n=== 5-fold check, grouped by A row ===")
-print("Re-pick the two integer thresholds on 4 folds, score the held-out fold.")
+print("Re-pick every tier threshold on 4 folds, score the held-out fold.")
 A, B, idf, cdf, canon = load(D + "/register_a.csv", D + "/register_b.csv")
 aidx = {rid: i for i, rid in enumerate(A.ids)}
 bidx = {rid: j for j, rid in enumerate(B.ids)}
 ix = build_index(B, cdf)
 by_date = defaultdict(list)
-by_place_year = defaultdict(list)
 for j in range(len(B.ids)):
     if B.date[j]:
         by_date[B.date[j]].append(j)
-    if B.year[j]:
-        for p in (B.place[j] or (None,)):
-            by_place_year[(p, B.year[j])].append(j)
 
+# the candidate pool reconcile.py actually faces -- no wider, or a tier's
+# measured precision here would not be the precision it gets in deployment
 rows = []
 for a in sorted(sampleA):
     i = aidx[a]
     cand = set(candidates(A, i, ix, cdf))
+    if A.ref[i]:
+        cand.update(ix["ref"].get(A.ref[i], ()))
     if A.date[i]:
         cand.update(by_date[A.date[i]])
-    if not A.core[i] and A.year[i]:
-        for p in (A.place[i] or (None,)):
-            cand.update(by_place_year.get((p, A.year[i]), ()))
     for j in cand:
         cf, n, dq, aq = evidence(A, B, i, j)
         if cf:
@@ -96,7 +93,7 @@ for a in sorted(sampleA):
                      bool(A.ref[i] and B.ref[j] and A.ref[i] == B.ref[j]),
                      bool(ta) and ta == tb,
                      dq and aq,
-                     (not ta or not tb),
+                     len(ta & tb) if (ta and tb) else 0,
                      bool(ta) and bool(tb) and (ta < tb or tb < ta),
                      (not A.suf[i] or not B.suf[j]
                       or not A.suf[i].isdisjoint(B.suf[j])),
@@ -104,15 +101,19 @@ for a in sorted(sampleA):
                      B.ids[j] in truth[a]))
 
 
-def apply_rule(sub, n_subset):
+def apply_rule(sub, n_subset=3, shared_min=2, n_shared=3):
     """Exactly the rule reconcile.py ships: T0 ref, T1 identical canonical
     core name, T2 exact date + exact address, T3 strict subset with
-    n_subset agreeing columns and compatible suffixes."""
+    n_subset agreeing columns and compatible suffixes, T4 at least
+    shared_min shared core tokens with n_shared agreeing columns.
+    shared_min=99 switches T4 off, which is how the folds can reject it."""
     out = set()
-    for a, b, ref, same, t2, noname, subset, sufok, n, y in sub:
+    for a, b, ref, same, t2, shared, subset, sufok, n, y in sub:
         if ref or same or t2:
             out.add((a, b))
         elif subset and sufok and n >= n_subset:
+            out.add((a, b))
+        elif shared >= shared_min and n >= n_shared:
             out.add((a, b))
     return out
 
@@ -137,17 +138,20 @@ for k in range(5):
     test = folds[k]
     train = sampleA - test
     bestcfg, bestf1 = None, -1
-    for ns in (1, 2, 3, 4, 9):
-        pred = apply_rule([r for r in rows if r[0] in train], ns)
-        _, _, f = f1_on(pred, train)
-        if f > bestf1:
-            bestcfg, bestf1 = ns, f
-    pred = apply_rule([r for r in rows if r[0] in test], bestcfg)
+    for ns in (2, 3, 4, 9):
+        for sm in (2, 3, 99):
+            for nsh in (2, 3, 4):
+                cfg = (ns, sm, nsh)
+                pred = apply_rule([r for r in rows if r[0] in train], *cfg)
+                _, _, f = f1_on(pred, train)
+                if f > bestf1:
+                    bestcfg, bestf1 = cfg, f
+    pred = apply_rule([r for r in rows if r[0] in test], *bestcfg)
     p, r, f = f1_on(pred, test)
     picks.append(bestcfg)
     scores.append(f)
-    print(f"  fold {k}: picked n_subset>={bestcfg} "
-          f"| held-out P {p:.4f} R {r:.4f} F1 {f:.4f}")
+    print(f"  fold {k}: subset n>={bestcfg[0]}, shared>={bestcfg[1]} "
+          f"& n>={bestcfg[2]} | held-out P {p:.4f} R {r:.4f} F1 {f:.4f}")
 print(f"\n  mean held-out F1 {sum(scores)/5:.4f}  "
        f"(min {min(scores):.4f}, max {max(scores):.4f})")
 print(f"  thresholds picked: {picks}")

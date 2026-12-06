@@ -25,16 +25,24 @@ used as a veto.
       T2   exact unambiguous incorporation date AND exact address
       T3   one core-name token set is a strict subset of the other
            AND >= 3 columns agree AND the legal suffixes are compatible
+      T4   the two core-name token sets share >= 2 tokens
+           AND >= 3 columns agree
 
 Each tier was kept only because its measured precision on sample_key.csv beat
 F1/2, the break-even point for adding pairs to a binary answer scored by F1:
 
-    T0 ref           142 true,    0 false   P 1.000
-    T1 same name   1,349 true,    5 false   P 0.996
-    T2 date+addr       4 true,    0 false   P 1.000
-    T3 subset         10 true,    0 false   P 1.000
+    T0 ref              142 true,    0 false   P 1.000
+    T1 same name      1,349 true,    5 false   P 0.996
+    T2 date+addr          4 true,    0 false   P 1.000
+    T3 subset            10 true,    0 false   P 1.000
+    T4 shared tokens     16 true,    0 false   P 1.000
 
-A fifth tier was tried and dropped: matching a row whose name is empty or
+T4 is a conjunction and neither half survives alone.  Two shared tokens by
+itself accepts 217 pairs at precision 0.161; it is the >= 3 agreeing columns
+that turn the same test into 16 for 16.  Relaxing either side collapses it:
+>= 2 shared tokens with n >= 2 is 35 true against 182 false.
+
+One further tier was tried and dropped: matching a row whose name is empty or
 suffix-only on its columns alone (>= 2 of jurisdiction/place/year agreeing)
 scored 3 true against 64 false, because inside a single city-and-year bucket
 those three columns agree almost everywhere.  There are 313 such rows per
@@ -96,9 +104,12 @@ def match(A, B, cdf):
             if date_agree and addr_agree:                         # T2
                 out.add((aid, B.ids[j]))
                 continue
-            if ta and tb and n >= 3 and (ta < tb or tb < ta):     # T3
+            if ta and tb and n >= 3:
                 sb = B.suf[j]
-                if not sa or not sb or not sa.isdisjoint(sb):
+                if ((ta < tb or tb < ta)                          # T3
+                        and (not sa or not sb or not sa.isdisjoint(sb))):
+                    out.add((aid, B.ids[j]))
+                elif len(ta & tb) >= 2:                           # T4
                     out.add((aid, B.ids[j]))
 
     return sorted(out)
